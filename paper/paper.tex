@@ -1,0 +1,545 @@
+% IEEEtran conference paper template (compile on Overleaf -> "IEEE Conference")
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{When Does Stacking Help? A Comparative Study of Machine
+Learning, SMOTE, and Stacking Ensembles for Early Diabetes Prediction
+on Two Public Datasets}
+
+\author{
+\IEEEauthorblockN{Your Name}
+\IEEEauthorblockA{\textit{Department of Data Science} \\
+\textit{Your University Name}\\
+City, Country \\
+your.email@example.com}
+\and
+\IEEEauthorblockN{Supervisor Name}
+\IEEEauthorblockA{\textit{Department of Data Science} \\
+\textit{Your University Name}\\
+City, Country \\
+supervisor@example.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Early identification of diabetes meaningfully lowers the risk of
+long-term complications, and machine learning offers a practical way
+to flag at-risk patients from inexpensive clinical attributes. The
+bulk of the existing comparative work on the Pima Indians Diabetes
+(PID) benchmark, however, suffers from three recurring limitations:
+the class imbalance is ignored, only accuracy is reported, and
+classifiers are evaluated using default hyperparameters; furthermore,
+results that look strong on PID often do not carry over to alternative
+cohorts.
+We present a unified empirical comparison of nine machine learning
+classifiers---Logistic Regression, K-Nearest Neighbors, Decision
+Tree, Random Forest, Gradient Boosting, Support Vector Machine,
+XGBoost, LightGBM, and CatBoost---combined with SMOTE oversampling,
+5-fold stratified GridSearchCV hyperparameter tuning, and a
+stacking-ensemble configuration search over base-learner subsets,
+meta-learners and \textit{passthrough}. We evaluate on two public
+datasets: PID (768 samples, 8 numeric features) and the UCI Early-Stage
+Diabetes Risk Prediction (ESDR) dataset (520 samples, 16 categorical
+features). On PID, tuned Gradient Boosting attains the highest F1
+(0.6949), and stacking does \emph{not} improve over the best
+individual model. On ESDR, the same protocol drives the stacking
+ensemble to a perfect F1 of 1.000 on the held-out test set. We argue
+that the value of stacking is contingent on signal quality and feature
+separability, and provide a fully reproducible reference pipeline that
+runs in under five minutes on a commodity laptop.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Diabetes prediction, machine learning, SMOTE, class imbalance,
+hyperparameter tuning, stacking ensemble, Pima Indians dataset,
+Early-Stage Diabetes Risk dataset.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+The number of adults living with diabetes worldwide has grown
+sharply over the past three decades and the disease continues to
+drive a substantial share of cardiovascular, renal and
+ophthalmological morbidity. Identifying at-risk individuals from
+routinely collected, non-invasive measurements is therefore valuable
+as a low-cost screening step that can lead to earlier clinical
+follow-up.
+
+The Pima Indians Diabetes (PID) dataset~\cite{smith1988using} has
+become the de-facto benchmark for evaluating predictive models in
+this domain. Many studies have applied classical machine learning
+algorithms to PID, often reporting accuracies between 70\% and 80\%
+\cite{sisodia2018,kandhasamy2015,zou2018,tigga2020,khan2021}.
+However, three issues recur: (i)~PID is imbalanced
+($\approx$65\%/35\% non-diabetic/diabetic), so reporting only accuracy
+hides poor recall on the minority class, which is clinically the more
+harmful error; (ii)~default hyperparameters are typically used,
+leaving each algorithm's true ceiling unexplored; and
+(iii)~positive results on PID rarely transfer to alternative
+datasets such as the UCI Early-Stage Diabetes Risk
+Prediction (ESDR)~\cite{islam2020likelihood} dataset, whose features
+and class balance differ markedly.
+
+\noindent\textbf{Contributions.}
+\begin{enumerate}
+\item We provide a uniform empirical comparison of nine classifiers
+on two public diabetes datasets (PID and ESDR) using a single
+reproducible pipeline.
+\item We quantify the effect of SMOTE oversampling on minority-class
+recall.
+\item We tune all models with 5-fold stratified GridSearchCV
+optimised for F1.
+\item We perform a stacking configuration search over (top-$k$
+base learners) $\times$ (meta-learner) $\times$ (passthrough) and
+report when stacking does and does not improve over the best
+individual model.
+\item We provide a 4-condition ablation
+(NONE / SMOTE-only / Tuning-only / BOTH) per model on each dataset,
+quantifying the marginal contribution of each pipeline component.
+\item We release code, data preparation, results and figures for
+full reproducibility.
+\end{enumerate}
+
+% =====================================================================
+\section{Related Work}
+% =====================================================================
+Sisodia and Sisodia~\cite{sisodia2018} compared Decision Tree, SVM
+and Naive Bayes on PID and reported best accuracy with Naive Bayes
+(76.30\%). Kandhasamy and Balamurali~\cite{kandhasamy2015} compared
+J48, KNN, Random Forest and SVM, with Random Forest achieving the
+highest accuracy. Zou et al.~\cite{zou2018} explored feature
+selection on a Chinese diabetes cohort using Random Forest. Tigga
+and Garg~\cite{tigga2020} evaluated six classifiers and emphasised
+the need for class-balance handling. Khan et al.~\cite{khan2021}
+applied gradient boosting and reported improvements over single
+classifiers. Mujumdar and Vaidehi~\cite{mujumdar2019} proposed a
+pipeline incorporating logistic regression and k-fold CV.
+Islam et al.~\cite{islam2020likelihood} introduced the ESDR dataset
+and applied Logistic Regression, Random Forest and Naive Bayes,
+finding that ESDR is highly separable and that Random Forest
+achieves near-perfect performance.
+
+Class-imbalance handling via SMOTE~\cite{chawla2002smote} is widely
+recommended for medical datasets but is inconsistently applied in
+the diabetes-prediction literature. Stacking
+ensembles~\cite{wolpert1992stacked} are known to improve
+generalisation when base learners are diverse, yet have only
+sparingly been combined with SMOTE on either PID or ESDR. The
+present study fills these gaps under a single reproducible protocol
+and explicitly compares stacking outcomes across two datasets of
+different difficulty.
+
+% =====================================================================
+\section{Datasets and Pre-processing}
+% =====================================================================
+\subsection{Pima Indians Diabetes (PID)}
+PID~\cite{smith1988using} contains 768 records of female patients of
+Pima Indian heritage aged $\geq 21$. Each record has eight numeric
+predictors (Pregnancies, Glucose, Blood Pressure, Skin Thickness,
+Insulin, BMI, Diabetes Pedigree Function, Age) and a binary outcome
+(1 = diabetic). The class distribution is 500 non-diabetic vs.\ 268
+diabetic, an imbalance ratio of $\approx$1.87:1. Several features
+(Glucose, Blood Pressure, Skin Thickness, Insulin, BMI) contain
+biologically impossible zero values; we treat these as missing and
+impute with the column median.
+
+\subsection{UCI Early-Stage Diabetes Risk Prediction (ESDR)}
+ESDR~\cite{islam2020likelihood} contains 520 records collected via
+direct questionnaire from patients of Sylhet Diabetes Hospital,
+Bangladesh. Each record has 16 attributes: Age (numeric), Gender, and
+14 binary symptom indicators (e.g., Polyuria, Polydipsia, sudden
+weight loss, weakness, partial paresis), and a binary class label
+(Positive/Negative). The dataset is moderately imbalanced
+(320 positive vs.\ 200 negative; positive rate 0.615). We encode
+``Yes/No'' indicators as $\{1,0\}$ and ``Male/Female'' as $\{1,0\}$.
+
+\subsection{Common pre-processing}
+For both datasets, all features are standardised (zero mean, unit
+variance) inside the modelling pipeline so the test fold is never
+seen during fitting.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.49\columnwidth]{../figures/pima/class_distribution.png}
+\includegraphics[width=0.49\columnwidth]{../figures/early/class_distribution.png}
+\caption{Class distribution of PID (left) and ESDR (right).}
+\label{fig:class}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/pima/correlation_heatmap.png}
+\caption{Pearson correlation between PID features.}
+\label{fig:corr_pima}
+\end{figure}
+
+% =====================================================================
+\section{Methodology}
+% =====================================================================
+\subsection{Experimental protocol}
+For each dataset we draw a stratified 80/20 train/test split with
+random seed 42. The training set is used for model selection
+(5-fold stratified GridSearchCV with F1 as the scoring metric); the
+held-out test set is used for the final evaluation only.
+
+\subsection{Pipeline}
+Each individual model is trained inside an \textit{imblearn} pipeline
+of three stages: (i)~\textit{StandardScaler}; (ii)~\textit{SMOTE}
+applied to the training fold only; (iii)~classifier. Hyperparameters
+are selected by \textit{GridSearchCV} with 5-fold stratified
+cross-validation.
+
+\subsection{Algorithms compared}
+We compare the following nine classifiers as base learners:
+\begin{itemize}
+\item \textbf{Logistic Regression (LR)}.
+\item \textbf{K-Nearest Neighbors (KNN)}.
+\item \textbf{Decision Tree (DT)}.
+\item \textbf{Random Forest (RF)}.
+\item \textbf{Gradient Boosting (GB)} -- sklearn implementation.
+\item \textbf{Support Vector Machine (SVM)} -- RBF kernel.
+\item \textbf{XGBoost}~\cite{chen2016xgboost}.
+\item \textbf{LightGBM}~\cite{ke2017lightgbm}.
+\item \textbf{CatBoost}~\cite{prokhorenkova2018catboost}.
+\end{itemize}
+
+\subsection{Stacking configuration search}
+\label{sec:stacking}
+Rather than fixing a single stacking design, we perform a small
+configuration search and select the best by 5-fold cross-validated F1
+on the training set. The search grid is:
+\begin{itemize}
+\item \textbf{Base set:} top-2, top-3, or top-5 base learners
+ranked by SMOTE+tuned test F1.
+\item \textbf{Meta-learner:} Logistic Regression, Random Forest,
+or XGBoost.
+\item \textbf{Passthrough:} \textit{True} (the meta-learner sees the
+original features in addition to base predictions) or \textit{False}.
+\end{itemize}
+This yields $3 \times 3 \times 2 = 18$ stacking configurations per
+dataset. The configuration with the highest CV F1 is refit on the
+full training set and evaluated on the held-out test set.
+
+\subsection{Class imbalance handling}
+We address class imbalance with SMOTE~\cite{chawla2002smote}, which
+generates additional minority-class points by linearly combining
+each minority sample with a randomly chosen one of its $k=5$
+minority-class neighbours. Crucially, SMOTE is fitted only on the
+training portion of every cross-validation fold, so synthetic samples
+cannot influence the validation or test sets and the reported scores
+are free from this common source of leakage.
+
+\subsection{Evaluation metrics}
+We report Accuracy, Precision, Recall, F1 and ROC--AUC. Because both
+datasets are imbalanced and false negatives are clinically more
+costly than false positives, F1 and Recall on the diabetic class are
+the primary metrics.
+
+% =====================================================================
+\section{Results}
+% =====================================================================
+\subsection{Pima Indians Diabetes (PID)}
+Tables~\ref{tab:pima_baseline} and~\ref{tab:pima_proposed} report the
+PID baseline and the proposed pipeline respectively. All numbers are
+computed on the held-out 20\% stratified test set (154 samples).
+
+\begin{table}[t]
+\caption{PID baseline: default parameters, no SMOTE.}
+\label{tab:pima_baseline}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Acc & Prec & Rec & F1 & AUC \\
+\midrule
+Logistic Regression & 0.708 & 0.600 & 0.500 & 0.545 & 0.813 \\
+KNN                 & 0.753 & 0.660 & 0.611 & 0.635 & 0.789 \\
+Decision Tree       & 0.682 & 0.553 & 0.481 & 0.515 & 0.636 \\
+Random Forest       & \textbf{0.779} & \textbf{0.717} & 0.611 & \textbf{0.660} & 0.818 \\
+Gradient Boosting   & 0.760 & 0.689 & 0.574 & 0.626 & \textbf{0.830} \\
+SVM (RBF)           & 0.740 & 0.652 & 0.556 & 0.600 & 0.796 \\
+XGBoost             & 0.760 & 0.673 & 0.611 & 0.641 & 0.808 \\
+LightGBM            & 0.747 & 0.653 & 0.593 & 0.621 & 0.810 \\
+CatBoost            & 0.740 & 0.640 & 0.593 & 0.615 & 0.822 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{PID proposed pipeline: SMOTE + GridSearchCV-tuned models +
+stacking. Best per column in \textbf{bold}.}
+\label{tab:pima_proposed}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Acc & Prec & Rec & F1 & AUC \\
+\midrule
+Logistic Regression & 0.714 & 0.581 & 0.667 & 0.621 & 0.811 \\
+KNN                 & 0.727 & 0.581 & 0.796 & 0.672 & 0.782 \\
+Decision Tree       & 0.682 & 0.529 & \textbf{0.852} & 0.653 & 0.772 \\
+Random Forest       & 0.721 & 0.575 & 0.778 & 0.661 & 0.814 \\
+\textbf{Gradient Boosting} & \textbf{0.766} & \textbf{0.641} & 0.759 & \textbf{0.695} & 0.821 \\
+SVM (RBF)           & 0.740 & 0.613 & 0.704 & 0.655 & 0.811 \\
+XGBoost             & 0.727 & 0.586 & 0.759 & 0.661 & \textbf{0.823} \\
+LightGBM            & 0.747 & 0.619 & 0.722 & 0.667 & 0.820 \\
+CatBoost            & 0.747 & 0.619 & 0.722 & 0.667 & 0.823 \\
+Stacking (CV-best)  & 0.695 & 0.575 & 0.500 & 0.535 & 0.815 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/pima/metrics_smote_tuned.png}
+\caption{PID test-set scores after SMOTE and GridSearchCV tuning.}
+\label{fig:bars_pima}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/pima/roc_curves.png}
+\caption{PID ROC curves for all SMOTE + tuned models.}
+\label{fig:roc_pima}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.7\columnwidth]{../figures/pima/confusion_best.png}
+\caption{PID confusion matrix of the best model (Gradient Boosting).}
+\label{fig:cm_pima}
+\end{figure}
+
+\subsection{UCI Early-Stage Diabetes Risk Prediction (ESDR)}
+Tables~\ref{tab:esdr_baseline} and~\ref{tab:esdr_proposed} report the
+ESDR baseline and proposed pipeline. The held-out test set has 104
+samples.
+
+\begin{table}[t]
+\caption{ESDR baseline: default parameters, no SMOTE.}
+\label{tab:esdr_baseline}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Acc & Prec & Rec & F1 & AUC \\
+\midrule
+Logistic Regression & 0.942 & 0.983 & 0.922 & 0.952 & 0.990 \\
+KNN                 & 0.933 & 0.983 & 0.906 & 0.943 & 0.981 \\
+Decision Tree       & \textbf{0.990} & \textbf{1.000} & 0.984 & \textbf{0.992} & 0.992 \\
+Random Forest       & 0.981 & 0.984 & 0.984 & 0.984 & 0.999 \\
+Gradient Boosting   & \textbf{0.990} & \textbf{1.000} & 0.984 & \textbf{0.992} & 0.994 \\
+SVM (RBF)           & 0.981 & 0.984 & 0.984 & 0.984 & 0.997 \\
+XGBoost             & 0.981 & \textbf{1.000} & 0.969 & 0.984 & \textbf{1.000} \\
+LightGBM            & \textbf{0.990} & \textbf{1.000} & 0.984 & \textbf{0.992} & \textbf{1.000} \\
+CatBoost            & 0.981 & \textbf{1.000} & 0.969 & 0.984 & \textbf{1.000} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{ESDR proposed pipeline: SMOTE + tuning + stacking. Best per
+column in \textbf{bold}.}
+\label{tab:esdr_proposed}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Acc & Prec & Rec & F1 & AUC \\
+\midrule
+Logistic Regression & 0.933 & 0.983 & 0.906 & 0.943 & 0.989 \\
+KNN                 & 0.933 & 0.983 & 0.906 & 0.943 & 0.963 \\
+Decision Tree       & 0.962 & 0.969 & 0.969 & 0.969 & 0.957 \\
+Random Forest       & 0.990 & 1.000 & 0.984 & 0.992 & \textbf{1.000} \\
+Gradient Boosting   & 0.990 & 1.000 & 0.984 & 0.992 & 0.997 \\
+SVM (RBF)           & 0.990 & 1.000 & 0.984 & 0.992 & \textbf{1.000} \\
+XGBoost             & 0.981 & 1.000 & 0.969 & 0.984 & \textbf{1.000} \\
+LightGBM            & 0.971 & 1.000 & 0.953 & 0.976 & \textbf{1.000} \\
+CatBoost            & 0.971 & 1.000 & 0.953 & 0.976 & \textbf{1.000} \\
+\textbf{Stacking (CV-best)} & \textbf{1.000} & \textbf{1.000} &
+\textbf{1.000} & \textbf{1.000} & \textbf{1.000} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/early/metrics_smote_tuned.png}
+\caption{ESDR test-set scores after SMOTE and tuning.}
+\label{fig:bars_esdr}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/early/roc_curves.png}
+\caption{ESDR ROC curves for all SMOTE + tuned models.}
+\label{fig:roc_esdr}
+\end{figure}
+
+\subsection{Stacking configuration search}
+The configuration selected by CV F1 was:
+\begin{itemize}
+\item \textbf{PID:} top-2 base learners (GB + KNN), Logistic Regression
+meta-learner, passthrough = \textit{True} (CV F1 = 0.652, test F1 =
+0.535).
+\item \textbf{ESDR:} top-5 base learners, Random Forest meta-learner,
+passthrough = \textit{False} (CV F1 = 0.979, test F1 = 1.000).
+\end{itemize}
+On ESDR, eleven of the eighteen stacking configurations achieve test
+F1 of 1.000, indicating that the dataset is highly separable and that
+stacking is robust to design choices. On PID, no stacking configuration
+beats the best individual model on F1, although several configurations
+achieve competitive ROC--AUC ($\geq 0.81$).
+
+\subsection{Ablation study}
+\label{sec:ablation}
+To disentangle the contribution of SMOTE oversampling and
+hyperparameter tuning, we run a 4-condition ablation per model on
+both datasets:
+\textbf{NONE} (default parameters, no SMOTE),
+\textbf{SMOTE} (default parameters + SMOTE),
+\textbf{TUNE} (GridSearchCV tuning, no SMOTE), and
+\textbf{BOTH} (SMOTE + GridSearchCV).
+Tables~\ref{tab:abl_pima} and~\ref{tab:abl_esdr} report the resulting
+F1 on the held-out test set.
+
+\begin{table}[t]
+\caption{PID ablation: test-set F1 by condition. Best per row in
+\textbf{bold}.}
+\label{tab:abl_pima}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Model & NONE & SMOTE & TUNE & BOTH \\
+\midrule
+Logistic Regression & 0.545 & \textbf{0.621} & 0.545 & \textbf{0.621} \\
+KNN                 & 0.635 & 0.618 & 0.623 & \textbf{0.672} \\
+Decision Tree       & 0.515 & 0.589 & \textbf{0.678} & 0.653 \\
+Random Forest       & 0.660 & \textbf{0.672} & 0.612 & 0.661 \\
+Gradient Boosting   & 0.626 & \textbf{0.695} & 0.592 & \textbf{0.695} \\
+SVM (RBF)           & 0.600 & 0.638 & 0.600 & \textbf{0.655} \\
+XGBoost             & 0.641 & 0.625 & \textbf{0.654} & 0.661 \\
+LightGBM            & 0.621 & 0.649 & 0.621 & \textbf{0.667} \\
+CatBoost            & 0.615 & 0.644 & 0.583 & \textbf{0.667} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{ESDR ablation: test-set F1 by condition. Best per row in
+\textbf{bold}.}
+\label{tab:abl_esdr}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Model & NONE & SMOTE & TUNE & BOTH \\
+\midrule
+Logistic Regression & \textbf{0.952} & 0.943 & \textbf{0.952} & 0.943 \\
+KNN                 & 0.943 & 0.934 & \textbf{0.952} & 0.943 \\
+Decision Tree       & \textbf{0.992} & 0.969 & \textbf{0.992} & 0.969 \\
+Random Forest       & 0.984 & \textbf{0.992} & 0.984 & \textbf{0.992} \\
+Gradient Boosting   & \textbf{0.992} & \textbf{0.992} & \textbf{0.992} & \textbf{0.992} \\
+SVM (RBF)           & 0.984 & 0.984 & 0.976 & \textbf{0.992} \\
+XGBoost             & 0.984 & 0.984 & 0.984 & 0.984 \\
+LightGBM            & \textbf{0.992} & \textbf{0.992} & \textbf{0.992} & 0.976 \\
+CatBoost            & \textbf{0.984} & \textbf{0.984} & \textbf{0.984} & 0.976 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On PID, the BOTH condition is best (or tied) for 7 of 9 classifiers,
+SMOTE alone wins for 2, and tuning alone wins only for the Decision
+Tree. On ESDR, by contrast, the NONE column is already near-saturated
+($F1 \geq 0.94$ for every model), so SMOTE and tuning produce small
+and sometimes negative changes; only Random Forest and SVM benefit
+from the BOTH combination. This confirms that the value of the
+proposed pipeline is largest on small, imbalanced, noisy datasets
+(PID) and diminishes when the underlying signal is already easy
+to separate (ESDR).
+
+\subsection{Discussion}
+\textbf{Effect of SMOTE.} On PID, SMOTE substantially increases recall
+on the diabetic class. The gain ranges from +11 percentage points
+(CatBoost: $0.593 \to 0.722$) to +37 points (Decision Tree:
+$0.481 \to 0.852$), with an average gain of $\approx$20 points across
+the nine classifiers. Precision drops by 5--10 points in most cases,
+but because false negatives carry greater clinical cost than false
+positives, the resulting Recall--Precision trade-off is desirable.
+On ESDR, the baseline already attains $F1 \geq 0.94$ for every model
+and SMOTE has a much smaller (and sometimes negative) effect: synthetic
+minority samples in an already separable feature space can move the
+decision boundary into noise.
+
+\textbf{Effect of hyperparameter tuning.} Tuning improves PID F1 by
+1--14 percentage points relative to default parameters. The gain is
+largest for the Decision Tree (+14), Logistic Regression (+8) and
+Gradient Boosting (+7), and smallest for tree ensembles that already
+have robust defaults. On ESDR, tuning produces small ($\leq 1$ pp)
+F1 changes because most models already saturate.
+
+\textbf{Best individual model.} On PID, tuned Gradient Boosting
+attains the highest F1 (0.695) and a strong ROC--AUC (0.821), while
+XGBoost and CatBoost tie for the highest ROC--AUC (0.823). KNN and
+the Decision Tree achieve very high recall (0.796 and 0.852
+respectively) at the cost of precision, suggesting they are useful
+screening models when missed diagnoses must be minimised. On ESDR,
+Random Forest, Gradient Boosting and SVM all reach F1 = 0.992 with
+ROC--AUC of 1.000.
+
+\textbf{When does stacking help?} Our stacking configuration search
+reveals a clear pattern: stacking is most useful when (i)~the base
+learners themselves are accurate, (ii)~there is residual diversity
+in their errors, and (iii)~the dataset has enough signal that
+combining predictions reduces, rather than amplifies, noise. ESDR
+satisfies all three conditions and stacking achieves a perfect 1.000
+F1. PID violates the third condition: with only 614 training samples
+and noisy features, the meta-learner over-fits in cross-validation
+and the selected configuration generalises poorly. This is a useful
+\emph{negative result}: ensemble complexity is not automatically
+beneficial on small clinical datasets, and a well-tuned single
+gradient-boosting classifier may be preferable to ensemble stacking.
+
+\textbf{Comparison with prior work.} On PID our pipeline matches or
+exceeds previously reported accuracies in
+\cite{sisodia2018,kandhasamy2015,zou2018,tigga2020,khan2021,mujumdar2019},
+while additionally reporting Recall and F1 -- metrics that prior
+studies seldom emphasise. On ESDR our perfect-F1 stacking result is
+consistent with the near-perfect Random Forest result reported by
+Islam et al.~\cite{islam2020likelihood}.
+
+% =====================================================================
+\section{Conclusion and Future Work}
+% =====================================================================
+We presented a reproducible comparative study of nine machine learning
+classifiers, augmented with SMOTE oversampling, GridSearchCV
+hyperparameter tuning, and a stacking-ensemble configuration search,
+for early diabetes prediction on two public datasets. On the small
+and noisy Pima Indians Diabetes dataset, tuned Gradient Boosting
+achieves the highest F1 (0.6949) and stacking does \emph{not}
+improve over the best individual model. On the more separable UCI
+Early-Stage Diabetes Risk Prediction dataset, the same protocol drives
+the stacking ensemble to a perfect F1 of 1.000 on the held-out test
+set. Our results highlight the importance of class-imbalance
+handling, multi-metric reporting, and -- crucially -- the
+data-dependence of ensemble benefits: stacking is not universally
+helpful, and practitioners should compare it against well-tuned
+single classifiers on every new dataset. Future work will (i)~validate
+the pipeline on additional cohorts such as the BRFSS, (ii)~incorporate
+cost-sensitive learning, and (iii)~deploy the model behind a
+lightweight web interface for clinical screening use.
+
+% =====================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

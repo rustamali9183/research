@@ -1,0 +1,48 @@
+Dear Editor,
+
+I am submitting the enclosed manuscript titled
+"When Does Stacking Help? A Comparative Study of Machine Learning,
+SMOTE, and Stacking Ensembles for Early Diabetes Prediction on
+Two Public Datasets," for consideration for publication in your journal.
+
+The manuscript presents a reproducible empirical comparison of nine
+machine learning classifiers (Logistic Regression, KNN, Decision Tree,
+Random Forest, Gradient Boosting, SVM, XGBoost, LightGBM and CatBoost)
+on two public diabetes-prediction benchmarks: the Pima Indians Diabetes
+(PID) dataset and the UCI Early-Stage Diabetes Risk Prediction (ESDR)
+dataset. We integrate three pipeline components under one uniform
+protocol -- SMOTE oversampling, 5-fold stratified GridSearchCV
+hyperparameter tuning, and a stacking-ensemble configuration search
+over base learners, meta-learners and passthrough -- and complement
+them with a 4-condition ablation that disentangles the marginal
+contribution of each component.
+
+Key findings:
+- On PID, tuned Gradient Boosting attains the highest F1 (0.6949);
+  stacking does NOT improve over the best individual model.
+- On ESDR, the same protocol drives stacking to a perfect F1 of 1.000.
+- SMOTE improves diabetic-class recall on PID by an average of about
+  20 percentage points; on ESDR (already separable) it has small or
+  negative effect.
+
+These results argue that the value of ensemble stacking is contingent
+on dataset signal quality and is not universal -- a clinically
+important caveat that the existing PID-focused literature does not
+emphasise.
+
+The manuscript has not been submitted to or published in any other
+journal, and there are no conflicts of interest. All code, data
+preparation scripts, results and figures are released to support full
+reproducibility.
+
+I confirm that the work is original, that all authors have approved
+this submission, and that the manuscript adheres to the journal's
+formatting guidelines.
+
+Thank you for considering our work. I look forward to your decision.
+
+Sincerely,
+Your Name
+M.Tech (Data Science)
+Your University Name
+your.email@example.com

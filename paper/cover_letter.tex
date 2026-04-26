@@ -1,0 +1,74 @@
+% Cover letter for IJRASET / IRJET / IJSER submission.
+% Plain text version below; a polished LaTeX version is included for
+% Overleaf use if needed.
+
+\documentclass[11pt]{letter}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+
+\signature{Your Name \\ M.Tech (Data Science) \\ Your University Name}
+\address{Your Name \\ Department of Data Science \\ Your University Name \\ City, Country \\ your.email@example.com}
+
+\begin{document}
+
+\begin{letter}{The Editor-in-Chief\\
+International Journal for Research in Applied Science \\
+\& Engineering Technology (IJRASET)\\
+\hspace{0pt}\\
+}
+
+\opening{Dear Editor,}
+
+I am writing to submit the enclosed manuscript, titled
+\textit{``When Does Stacking Help? A Comparative Study of Machine
+Learning, SMOTE, and Stacking Ensembles for Early Diabetes Prediction
+on Two Public Datasets,''} for consideration for publication in
+IJRASET.
+
+The manuscript presents a fully reproducible empirical comparison of
+nine machine learning classifiers (Logistic Regression, K-Nearest
+Neighbors, Decision Tree, Random Forest, Gradient Boosting, Support
+Vector Machine, XGBoost, LightGBM and CatBoost) on two public
+diabetes-prediction benchmarks: the Pima Indians Diabetes (PID)
+dataset and the UCI Early-Stage Diabetes Risk Prediction (ESDR)
+dataset. Three pipeline components are evaluated together for the
+first time on these benchmarks under a uniform protocol: (i)~SMOTE
+oversampling for class imbalance, (ii)~5-fold stratified GridSearchCV
+hyperparameter tuning, and (iii)~a stacking-ensemble configuration
+search over base-learner subsets, meta-learners and \textit{passthrough}.
+A 4-condition ablation (NONE / SMOTE-only / Tuning-only / BOTH)
+disentangles the marginal contribution of each component.
+
+Our key findings are:
+\begin{itemize}
+\item On PID, tuned Gradient Boosting attains the highest F1 of
+0.6949, and stacking does \emph{not} improve over the best individual
+model.
+\item On ESDR, the same protocol drives the stacking ensemble to a
+perfect F1 of 1.000 on the held-out test set.
+\item SMOTE improves diabetic-class recall on PID by an average of
+$\approx$20 percentage points; on ESDR, where the classes are
+already separable, SMOTE has limited or negative effect.
+\end{itemize}
+Together these findings argue that the value of ensemble stacking is
+contingent on dataset signal quality, not universal -- a clinically
+important caveat that the existing PID-focused literature does not
+emphasise.
+
+The manuscript has not been submitted to or published in any other
+journal, and there are no conflicts of interest. All code, data
+preparation scripts, and figures are released to support
+reproducibility.
+
+I confirm that the work is original, that all authors have approved
+this submission, and that the manuscript adheres to IJRASET's
+formatting guidelines.
+
+Thank you for considering our work. I look forward to the editorial
+decision.
+
+\closing{Sincerely,}
+
+\end{letter}
+
+\end{document}
